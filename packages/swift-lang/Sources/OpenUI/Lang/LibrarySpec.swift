@@ -68,7 +68,7 @@ enum LibrarySpec {
             case .component(let names): names.forEach(visitComponent)
             case .array(let item), .record(let item): visit(item)
             case .union(let types): types.forEach(visit)
-            case .object(let fields): fields.forEach { visit($0.type) }
+            case .object(let fields), .openObject(let fields): fields.forEach { visit($0.type) }
             case .named(let name, let inner):
                 // Where first referenced, before what it reaches (as a component's def).
                 guard seen.insert(name).inserted else { return }
@@ -123,7 +123,7 @@ enum LibrarySpec {
         case .record(let value):
             return .record([("type", .string("object")), ("propertyNames", .record([("type", .string("string"))])),
                             ("additionalProperties", toolSchema(value))])
-        case .object(let fields):
+        case .object(let fields), .openObject(let fields):
             var pairs: [(String, PropValue)] = [("type", .string("object")),
                                                 ("properties", .record(fields.map { f in
                                                     var schema = toolSchema(f.type)
@@ -137,6 +137,7 @@ enum LibrarySpec {
                                                 }))]
             let required = fields.filter { $0.isRequired && $0.defaultValue == nil }.map { PropValue.string($0.name) }
             if !required.isEmpty { pairs.append(("required", .list(required))) }
+            if case .openObject = type { pairs.append(("additionalProperties", .record([]))) }
             return .record(pairs)
         case .named(_, let inner): return toolSchema(inner)
         case .string, .number, .bool, .any, .choice, .literal, .action, .component: return schema(type)
@@ -207,12 +208,15 @@ enum LibrarySpec {
         case .record(let value):
             return .record([("type", .string("object")), ("propertyNames", .record([("type", .string("string"))])),
                             ("additionalProperties", schema(value, inline: inline))])
-        case .object(let fields):
+        case .object(let fields), .openObject(let fields):
             var pairs: [(String, PropValue)] = [("type", .string("object")),
                                                 ("properties", .record(fields.map { ($0.name, schema($0, inline: inline)) }))]
             let required = fields.filter { $0.isRequired || $0.defaultValue != nil }.map { PropValue.string($0.name) }
             if !required.isEmpty { pairs.append(("required", .list(required))) }
-            pairs.append(("additionalProperties", .bool(false)))
+            // zod writes a closed object's other keys `false`, a loose object's `{}` (any value).
+            if case .openObject = type { pairs.append(("additionalProperties", .record([]))) } else {
+                pairs.append(("additionalProperties", .bool(false)))
+            }
             return .record(pairs)
         case .named(let name, let inner): return inline ? schema(inner, inline: true) : ref(name)
         }
@@ -252,7 +256,7 @@ enum LibrarySpec {
             }
         case .union(let types): return types.map(typeText).joined(separator: " | ")
         case .record(let value): return "Record<string, \(typeText(value))>"
-        case .object(let fields):
+        case .object(let fields), .openObject(let fields):
             return "{" + fields.map(field).joined(separator: ", ") + "}"
         case .named(let name, _): return name
         }
@@ -289,7 +293,7 @@ enum LibrarySpec {
             case .string, .number, .bool, .action, .any, .choice, .literal, .component: return
             case .array(let item), .record(let item): visit(item)
             case .union(let types): types.forEach(visit)
-            case .object(let fields): fields.forEach { visit($0.type) }
+            case .object(let fields), .openObject(let fields): fields.forEach { visit($0.type) }
             case .named(let name, let inner):
                 out.append((name, namedDefinition(name, inner).jsonString))
                 visit(inner)
@@ -308,7 +312,7 @@ enum LibrarySpec {
             case .component(let names): for n in names where !out.contains(n) { out.append(n) }
             case .array(let item), .record(let item): visit(item)
             case .union(let types): types.forEach(visit)
-            case .object(let fields): fields.forEach { visit($0.type) }
+            case .object(let fields), .openObject(let fields): fields.forEach { visit($0.type) }
             case .named(_, let inner): visit(inner)
             }
         }

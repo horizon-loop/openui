@@ -196,7 +196,7 @@ extension OpenUIPropType {
         case .string, .number, .bool, .any, .choice, .literal: return true
         case .array(let item), .record(let item): return item.isData
         case .union(let types): return types.allSatisfy(\.isData)
-        case .object(let fields): return fields.allSatisfy { $0.type.isData }
+        case .object(let fields), .openObject(let fields): return fields.allSatisfy { $0.type.isData }
         case .named(_, let inner): return inner.isData
         }
     }

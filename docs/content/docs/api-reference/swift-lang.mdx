@@ -60,6 +60,7 @@ struct FormatPrice {
 | `OpenUIActionPlan?`                                     | `ActionExpression`            |
 | `@OpenUIBinding var count: Int`                         | `$binding<number>`            |
 | `OpenUIRules?`                                          | a validation rules object     |
+| `OpenUIOpenObject<Row>`, `Row` an inline model          | `{id: string}` + other keys   |
 | `OpenUIValue?`                                          | `any`                         |
 
 `Date`, `URL`, closures, `@Binding`, and generic views are compile errors. `@State`, `@Environment`, computed properties, and constants are not props. Return `OpenUIEmpty()` to render nothing.

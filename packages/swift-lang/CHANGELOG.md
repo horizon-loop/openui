@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 (unreleased)
+
+- `OpenUI`: `OpenUIOpenObject<Known>`, an object with known fields that keeps every other field
+  the model writes (zod `z.looseObject`, `.passthrough()`), such as a data-grid row
+  `{id: string, ...cells}`. `Known` is an `@OpenUIModel(.inline)` struct. The spec writes the
+  known fields with `additionalProperties: {}` and the signature prints them (`{id: string}`);
+  `row.id` reads a known field and `row.fields` holds every field as written.
+  `OpenUIPropType` has a new case, `openObject`.
+
 ## 1.3.0 (2026-12-07)
 
 First release: OpenUI Lang rendering for SwiftUI, following `@openuidev/react-lang` 1.3.

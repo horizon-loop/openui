@@ -37,6 +37,10 @@ public indirect enum OpenUIPropType: Sendable {
     case component([String])
     case array(OpenUIPropType)
     case object([OpenUIProp])
+    /// An object with these fields that keeps any other key too (zod `z.looseObject`,
+    /// `.passthrough()`): the spec writes `additionalProperties: {}`; the signature prints the
+    /// fields, as an object's. `OpenUIOpenObject<Known>` has this type.
+    case openObject([OpenUIProp])
     case union([OpenUIPropType])
     /// `z.record(z.string(), value)`: string keys, values of this type (signature
     /// `Record<string, V>`).
@@ -66,7 +70,7 @@ public indirect enum OpenUIPropType: Sendable {
         case .string, .number, .bool, .action, .any, .choice, .record, .literal: return false
         case .array(let item): return item.holdsComponents
         case .union(let types): return types.contains { $0.holdsComponents }
-        case .object(let fields): return fields.contains { $0.type.holdsComponents }
+        case .object(let fields), .openObject(let fields): return fields.contains { $0.type.holdsComponents }
         case .named(_, let inner): return inner.holdsComponents
         }
     }
@@ -97,6 +101,14 @@ public indirect enum OpenUIPropType: Sendable {
     var unnamed: OpenUIPropType {
         if case .named(_, let inner) = self { return inner.unnamed }
         return self
+    }
+
+    /// The fields of an object, open or closed (nil for any other type).
+    var objectFields: [OpenUIProp]? {
+        switch self {
+        case .object(let fields), .openObject(let fields): return fields
+        default: return nil
+        }
     }
 
     /// `any` (`OpenUIValue`), named or not.

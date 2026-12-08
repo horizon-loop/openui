@@ -140,6 +140,7 @@ A component's stored properties are the props the model writes, in declaration o
 | `var onBook: OpenUIActionPlan?` | `onBook?: ActionExpression` |
 | `@OpenUIBinding var count: Int` | `count: $binding<number>` |
 | `var data: OpenUIValue?` | `data?: any` |
+| `var rows: [OpenUIOpenObject<Row>]`, `Row` an `@OpenUIModel(.inline)` struct | `rows: {id: string}[]`, each row keeps its other fields (`row.id`, `row.fields["price"]`) |
 
 - **Order matters**: add new props at the end. Any order of required and optional props works.
 - **`///` comments**: the summary paragraph of the type's doc comment is prompt text, sent with

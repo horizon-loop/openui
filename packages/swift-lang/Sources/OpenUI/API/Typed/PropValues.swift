@@ -359,6 +359,47 @@ extension Dictionary: OpenUIBindable where Key == String, Value: OpenUIPropValue
     public static var openUIEmpty: [String: Value] { [:] }
 }
 
+/// An object with known fields that keeps every other field the model writes (zod
+/// `z.looseObject({...})`, `.passthrough()`): `Known` is an `@OpenUIModel(.inline)` struct with the
+/// known fields. The spec writes them with `additionalProperties: {}`, and the signature prints
+/// them (`{id: string}`). A data-grid row: `var rows: [OpenUIOpenObject<Row>]`, then `row.id` and
+/// `row.fields["price"]`. A value whose known fields do not decode is left out, as a `Known` is.
+@dynamicMemberLookup
+public struct OpenUIOpenObject<Known: OpenUIPropValue>: OpenUIPropValue {
+    /// The known fields.
+    public var known: Known
+    /// Every field the model wrote, the known ones too, in the order written.
+    public var fields: PropObject
+
+    public init(_ known: Known, fields: PropObject = .empty) { self.known = known; self.fields = fields }
+
+    /// A known field: `row.id`.
+    public subscript<T>(dynamicMember keyPath: KeyPath<Known, T>) -> T { known[keyPath: keyPath] }
+
+    public static var openUIPropType: OpenUIPropType {
+        guard let fields = Known.openUIPropType.unnamed.objectFields else { return Known.openUIPropType }
+        return .openObject(fields)
+    }
+    public static func _openUIMake(_ value: OpenUIValue) -> Self? {
+        guard case .object(let object) = value.kind, let known = Known._openUIMake(value) else { return nil }
+        return Self(known, fields: object)
+    }
+    @MainActor public static func _openUIDecode(_ value: OpenUIValue, in scope: OpenUIValueScope) -> Self? {
+        guard case .object(let object) = value.kind, let known = Known._openUIDecode(value, in: scope) else { return nil }
+        return Self(known, fields: object)
+    }
+    /// The known fields, then the others as written.
+    public var openUIValue: OpenUIValue {
+        let value = known.openUIValue
+        guard case .object(let own) = value.kind else { return value }
+        let others = fields.entries.filter { own[$0.key] == nil }
+        return .record(own.entries.map { ($0.key, $0.value) } + others.map { ($0.key, $0.value) })
+    }
+}
+
+extension OpenUIOpenObject: Sendable where Known: Sendable {}
+extension OpenUIOpenObject: Equatable where Known: Equatable {}
+
 // MARK: Components and actions
 
 /// Child components of any type, drawn in order (typed children: `var items: [ListItem]` with a part type).

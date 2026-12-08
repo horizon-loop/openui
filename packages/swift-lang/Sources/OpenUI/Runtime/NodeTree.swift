@@ -77,7 +77,7 @@ final class NodeTree {
                 // A single component is one item; an array is one item per element.
                 props.append(.slot(items))
                 // The objects of an array of objects that hold components (a union case in a field).
-                if let declared, case .array(let item) = declared.type.unnamed, case .object(let fields) = item.unnamed,
+                if let declared, case .array(let item) = declared.type.unnamed, let fields = item.unnamed.objectFields,
                    item.holdsComponents, let list = value.arrayValue {
                     for (i, element) in list.enumerated() {
                         if !pass.hasRoom(component: node.typeName) { break }
@@ -88,7 +88,7 @@ final class NodeTree {
                 }
             default:
                 props.append(.data(value))
-                if let declared, case .object(let fields) = declared.type.unnamed, case .object = value.kind {
+                if let declared, let fields = declared.type.unnamed.objectFields, case .object = value.kind {
                     objectChildren(value, fields: fields, path: name, parent: node, depth: depth + 1,
                                    children: &children, slots: &objectSlots, pass: pass)
                 }
@@ -121,7 +121,7 @@ final class NodeTree {
             if !pass.hasRoom(component: parent.typeName) { return }
             guard let v = value[key: field.name], !v.isAbsent else { continue }
             let fieldPath = path + "." + field.name
-            if case .object(let inner) = field.type.unnamed {
+            if let inner = field.type.unnamed.objectFields {
                 if case .object = v.kind {
                     objectChildren(v, fields: inner, path: fieldPath, parent: parent, depth: depth + 1,
                                    children: &children, slots: &slots, pass: pass)
