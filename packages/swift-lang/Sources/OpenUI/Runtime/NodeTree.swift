@@ -182,8 +182,9 @@ final class NodeTree {
             pass.depthExceeded(component: parent.typeName, prop: path)
             return
         }
+        // `isAny`, not `.any`: every type the runtime reads as `any` is walked the same way.
         switch (type.unnamed, value.kind) {
-        case (.any, _):
+        case (let t, _) where t.isAny:
             anyChildren(value, path: path, inObject: inObject, parent: parent, depth: depth, children: &children, pass: pass)
         case (.array(let item), .array(let items)):
             guard pass.step(component: parent.typeName, prop: ChildKey.root(path)) else { return }
@@ -259,8 +260,8 @@ final class NodeTree {
 
     /// `any` can occur in a value of this type: itself, or through arrays and object fields.
     static func reachesAny(_ type: OpenUIPropType) -> Bool {
+        if type.isAny { return true }
         switch type.unnamed {
-        case .any: return true
         case .array(let item): return reachesAny(item)
         default: return hasAnyField(type)
         }
