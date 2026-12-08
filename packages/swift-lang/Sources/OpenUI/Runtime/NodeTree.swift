@@ -95,6 +95,9 @@ final class NodeTree {
             }
             if declared?.type.isAny == true {
                 anyChildren(value, path: name, inObject: false, parent: node, depth: depth + 1, children: &children, pass: pass)
+            } else if let declared, Self.hasAnyField(declared.type) {
+                fieldAnyChildren(value, type: declared.type, path: name, inObject: false, parent: node, depth: depth + 1,
+                                 children: &children, pass: pass)
             }
         }
         for (key, old) in node.children where children[key] !== old { old.detach() }
@@ -169,6 +172,39 @@ final class NodeTree {
         }
     }
 
+    /// Components inside the `any` parts of a typed prop (`tabs: [Tab]` with `Tab.child: OpenUIEntry`):
+    /// the value is followed along its type through arrays and object fields, and each `any` part is
+    /// walked as an `any` prop is, under its path (`tabs[0].child`), so a list item's component is a node
+    /// like a top-level one (react-lang renderNode draws any element it is given).
+    private func fieldAnyChildren(_ value: OpenUIValue, type: OpenUIPropType, path: String, inObject: Bool, parent: Node,
+                                  depth: Int, children: inout [ChildKey: Node], pass: LimitPass) {
+        guard depth < OpenUILimits.nestingLimit else {
+            pass.depthExceeded(component: parent.typeName, prop: path)
+            return
+        }
+        switch (type.unnamed, value.kind) {
+        case (.any, _):
+            anyChildren(value, path: path, inObject: inObject, parent: parent, depth: depth, children: &children, pass: pass)
+        case (.array(let item), .array(let items)):
+            guard pass.step(component: parent.typeName, prop: ChildKey.root(path)) else { return }
+            for (i, v) in items.items.enumerated() {
+                if !pass.hasRoom(component: parent.typeName) || !pass.hasSteps(component: parent.typeName, prop: ChildKey.root(path)) { return }
+                fieldAnyChildren(v, type: item, path: "\(path)[\(i)]", inObject: inObject, parent: parent, depth: depth + 1,
+                                 children: &children, pass: pass)
+            }
+        case (.object(let fields), .object):
+            guard pass.step(component: parent.typeName, prop: ChildKey.root(path)) else { return }
+            for field in fields where Self.reachesAny(field.type) {
+                if !pass.hasRoom(component: parent.typeName) || !pass.hasSteps(component: parent.typeName, prop: ChildKey.root(path)) { return }
+                guard let v = value[key: field.name], !v.isAbsent else { continue }
+                fieldAnyChildren(v, type: field.type, path: path + "." + field.name, inObject: true, parent: parent,
+                                 depth: depth + 1, children: &children, pass: pass)
+            }
+        default:
+            return
+        }
+    }
+
     /// Rule 4: a component is a child, a scalar is text, a nested array is walked in place, anything
     /// else is kept but not drawn. `path` is the value's position in the prop (react-lang's keys).
     /// Every visited value is charged to `walkSteps`, so shared arrays cannot multiply the walk; the
@@ -210,6 +246,24 @@ final class NodeTree {
         if type.holdsComponents { return true }
         if case .array(let item) = type.unnamed { return item.isAny || drawsScalars(item) }
         return false
+    }
+
+    /// An object in a value of this type has a field that can hold `any` (through arrays and fields).
+    static func hasAnyField(_ type: OpenUIPropType) -> Bool {
+        switch type.unnamed {
+        case .array(let item): return hasAnyField(item)
+        case .object(let fields): return fields.contains { reachesAny($0.type) }
+        default: return false
+        }
+    }
+
+    /// `any` can occur in a value of this type: itself, or through arrays and object fields.
+    static func reachesAny(_ type: OpenUIPropType) -> Bool {
+        switch type.unnamed {
+        case .any: return true
+        case .array(let item): return reachesAny(item)
+        default: return hasAnyField(type)
+        }
     }
 
     private func makeNode(_ element: OpenUIElement) -> Node {
