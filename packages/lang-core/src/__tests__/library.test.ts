@@ -36,6 +36,33 @@ describe("tagSchemaId", () => {
     expect(parsed.meta.errors).toEqual([]);
   });
 
+  it("a described action or named type prints its name, as its JSON $refs it", () => {
+    const Format = z.enum(["short", "long"]);
+    tagSchemaId(Format, "Format");
+    const Button = defineComponent({
+      name: "Button",
+      props: z.object({
+        action: action().describe("Runs on click"),
+        onHover: action().describe("Runs on hover").optional(),
+        share: steps.OpenUrl.ref.describe("Opens a page").optional(),
+        format: Format.describe("How the label is written").optional(),
+      }),
+      description: "A button",
+      component: Dummy,
+    });
+
+    const lib = createLibrary({ components: [Button], root: "Button" });
+    expect(lib.toSpec().components.Button.signature).toBe(
+      "Button(action: ActionExpression, onHover?: ActionExpression, share?: @OpenUrl, format?: Format)",
+    );
+    expect(lib.toJSONSchema().$defs?.Button.properties).toEqual({
+      action: { $ref: "#/$defs/ActionExpression" },
+      onHover: { $ref: "#/$defs/ActionExpression" },
+      share: { $ref: "#/$defs/OpenUrl" },
+      format: { $ref: "#/$defs/Format" },
+    });
+  });
+
   it("tagged schema inside array is discovered", () => {
     const itemSchema = z.object({ text: z.string() });
     tagSchemaId(itemSchema, "ListItem");

@@ -151,11 +151,27 @@ function resolveTypeAnnotation(schema: unknown, reg?: SchemaRegistry): string | 
   return isReactive ? `$binding<${baseType}>` : baseType;
 }
 
+/** zod records the schema a `.describe()`/`.meta()` copy was made from as `_zod.parent`. */
+type ZodParent = { _zod?: { parent?: unknown } };
+
+/**
+ * The name a signature prints for a schema: `@Name` for an action ref, else its id. A copy made by
+ * `.describe()` or `.meta()` keeps its original's name, as zod's JSON Schema $refs the original
+ * (`action().describe("…")` prints `ActionExpression`, as its JSON is `$ref: ActionExpression`).
+ */
+function resolveName(inner: unknown, reg?: SchemaRegistry): string | undefined {
+  for (let s = inner; typeof s === "object" && s !== null; s = (s as ZodParent)._zod?.parent) {
+    const actionRef = actionRefTags.get(s);
+    if (actionRef) return `@${actionRef}`;
+    const id = getSchemaId(s, reg);
+    if (id) return id;
+  }
+  return undefined;
+}
+
 function resolveBaseType(inner: unknown, reg?: SchemaRegistry): string | undefined {
-  const actionRef = typeof inner === "object" && inner !== null && actionRefTags.get(inner);
-  if (actionRef) return `@${actionRef}`;
-  const directId = getSchemaId(inner, reg);
-  if (directId) return directId;
+  const name = resolveName(inner, reg);
+  if (name) return name;
 
   const unionOpts = getUnionOptions(inner);
   if (unionOpts) {
