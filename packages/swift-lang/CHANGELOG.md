@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (unreleased)
+
+- `OpenUI`: a component in an `any` field of a list item (`tabs: [Tab]`, `Tab.content:
+  OpenUIEntry`) is drawn; the item was dropped before. `OpenUIRender` draws such a value too.
+
 ## 1.3.0 (2026-12-07)
 
 First release: OpenUI Lang rendering for SwiftUI, following `@openuidev/react-lang` 1.3.
