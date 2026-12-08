@@ -363,7 +363,7 @@ extension Dictionary: OpenUIBindable where Key == String, Value: OpenUIPropValue
 
 /// Child components of any type, drawn in order (typed children: `var items: [ListItem]` with a part type).
 extension OpenUIChildren: nonisolated OpenUIPropValue {
-    public nonisolated static var openUIPropType: OpenUIPropType { .array(.any) }
+    public nonisolated static var openUIPropType: OpenUIPropType { .array(.anyComponent) }
     /// Children are elements of this component, never a plain value.
     public nonisolated static func _openUIMake(_ value: OpenUIValue) -> Self? { nil }
     public nonisolated var openUIValue: OpenUIValue { .null }
@@ -384,7 +384,7 @@ extension OpenUIChildren: nonisolated OpenUIPropValue {
 /// `@OpenUIName("Node") @OpenUIModel enum Node { case entry(OpenUIEntry) }` prints `Node`, and
 /// `var children: [Node]` prints `Node[]`.
 extension OpenUIEntry: nonisolated OpenUIPropValue {
-    public nonisolated static var openUIPropType: OpenUIPropType { .any }
+    public nonisolated static var openUIPropType: OpenUIPropType { .anyComponent }
     /// A scalar (a component is an element of the component, never a plain value).
     public nonisolated static func _openUIMake(_ v: OpenUIValue) -> OpenUIEntry? {
         switch v.kind {
@@ -405,7 +405,7 @@ extension OpenUIEntry: nonisolated OpenUIPropValue {
 
 /// One child component of any type.
 extension OpenUIChild: nonisolated OpenUIPropValue {
-    public nonisolated static var openUIPropType: OpenUIPropType { .any }
+    public nonisolated static var openUIPropType: OpenUIPropType { .anyComponent }
     /// A child is an element of this component, never a plain value.
     public nonisolated static func _openUIMake(_ value: OpenUIValue) -> Self? { nil }
     public nonisolated var openUIValue: OpenUIValue { .null }

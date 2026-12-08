@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 (unreleased)
+
+- `OpenUI`: `OpenUILibrary(..., childrenAreComponents: true)` writes each child slot
+  (`OpenUIChild`, `OpenUIChildren`, an `OpenUIEntry` field) as `anyOf` the library's components,
+  as react-lang writes a `z.lazy(() => z.union(refs))` slot, so a Swift library can export the
+  same spec as its web twin. The parser then reports text in a child slot as a `type-mismatch`.
+  The signature still prints `any`. Off by default: a child slot is `{}`, as before.
+  `OpenUIPropType` has a new case, `anyComponent`, the type of a child slot.
+
 ## 1.3.0 (2026-12-07)
 
 First release: OpenUI Lang rendering for SwiftUI, following `@openuidev/react-lang` 1.3.

@@ -9,10 +9,13 @@ enum LibrarySpec {
     // MARK: Generation
 
     /// The whole LibrarySpec for `components` (in order) with `root`, plus library functions and
-    /// actions (react-lang `createLibrary({functions, actions})`).
+    /// actions (react-lang `createLibrary({functions, actions})`). `childrenAreComponents`: child
+    /// slots (`.anyComponent`) are `anyOf` every component, in order (react-lang
+    /// `z.lazy(() => z.union(refs))`), not `{}`.
     static func spec(_ components: [OpenUIComponentDefinition], root: String,
                      groups: [OpenUIComponentGroup] = [], functions: [CallSpec] = [], actions: [CallSpec] = [],
-                     tools: [CallSpec] = []) -> PropValue {
+                     tools: [CallSpec] = [], childrenAreComponents: Bool = false) -> PropValue {
+        let children: PropValue? = childrenAreComponents ? .record([("anyOf", .list(components.map { ref($0.name) }))]) : nil
         var signatures: [(String, PropValue)] = []
         var properties: [(String, PropValue)] = []
         for c in components {
@@ -26,7 +29,7 @@ enum LibrarySpec {
             ("properties", .record(properties)),
             ("required", .list(components.map(\.name).map { .string($0) })),
             ("additionalProperties", .bool(false)),
-            ("$defs", .record(definitions(components))),
+            ("$defs", .record(definitions(components, children: children))),
         ] + callSchemas("functions", functions) + callSchemas("actions", actions))
         var top: [(String, PropValue)] = [("root", .string(root)), ("components", .record(signatures))]
         if !groups.isEmpty {
@@ -46,8 +49,8 @@ enum LibrarySpec {
     /// `$defs` in the order zod's `toJSONSchema` writes them: a depth-first walk from the components
     /// in order, each definition written where it is first referenced (a component's def comes
     /// before the defs its props reach). `ActionExpression` appears only when a
-    /// prop refers to it, as in lang-core.
-    static func definitions(_ components: [OpenUIComponentDefinition]) -> [(String, PropValue)] {
+    /// prop refers to it, as in lang-core. `children`: what a child slot is (nil: `{}`).
+    static func definitions(_ components: [OpenUIComponentDefinition], children: PropValue? = nil) -> [(String, PropValue)] {
         let byName = Dictionary(components.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         var defs: [(String, PropValue)] = []
         var seen = Set<String>()
@@ -57,12 +60,13 @@ enum LibrarySpec {
                 let at = defs.count
                 defs.append((name, .null))
                 c.props.forEach { visit($0.type) }
-                defs[at].1 = definition(c)
+                defs[at].1 = definition(c, children: children)
             }
         }
         func visit(_ type: OpenUIPropType) {
             switch type {
             case .string, .number, .bool, .any, .choice, .literal: return
+            case .anyComponent: if children != nil { components.forEach { visitComponent($0.name) } }
             case .action:
                 if seen.insert("ActionExpression").inserted { defs.append(("ActionExpression", actionExpression)) }
             case .component(let names): names.forEach(visitComponent)
@@ -75,7 +79,7 @@ enum LibrarySpec {
                 let at = defs.count
                 defs.append((name, .null))
                 visit(inner)
-                defs[at].1 = namedDefinition(name, inner)
+                defs[at].1 = namedDefinition(name, inner, children: children)
             }
         }
         components.forEach { visitComponent($0.name) }
@@ -139,7 +143,7 @@ enum LibrarySpec {
             if !required.isEmpty { pairs.append(("required", .list(required))) }
             return .record(pairs)
         case .named(_, let inner): return toolSchema(inner)
-        case .string, .number, .bool, .any, .choice, .literal, .action, .component: return schema(type)
+        case .string, .number, .bool, .any, .anyComponent, .choice, .literal, .action, .component: return schema(type)
         }
     }
 
@@ -157,15 +161,15 @@ enum LibrarySpec {
     }
 
     /// `$defs.<Name>` of a named type: its schema with `id` last (zod's registry metadata).
-    static func namedDefinition(_ name: String, _ type: OpenUIPropType) -> PropValue {
-        guard case .object(let o) = schema(type).kind else { return .record([("id", .string(name))]) }
+    static func namedDefinition(_ name: String, _ type: OpenUIPropType, children: PropValue? = nil) -> PropValue {
+        guard case .object(let o) = schema(type, children: children).kind else { return .record([("id", .string(name))]) }
         return .record(o.entries.map { ($0.key, $0.value) } + [("id", .string(name))])
     }
 
     /// `$defs.<Name>`: an object schema with the props in order.
-    static func definition(_ c: OpenUIComponentDefinition) -> PropValue {
+    static func definition(_ c: OpenUIComponentDefinition, children: PropValue? = nil) -> PropValue {
         var pairs: [(String, PropValue)] = [("type", .string("object")),
-                                            ("properties", .record(c.props.map { ($0.name, schema($0)) }))]
+                                            ("properties", .record(c.props.map { ($0.name, schema($0, children: children)) }))]
         let required = c.props.filter { $0.isRequired || $0.defaultValue != nil }.map { PropValue.string($0.name) }
         if !required.isEmpty { pairs.append(("required", .list(required))) }
         pairs.append(("additionalProperties", .bool(false)))
@@ -176,8 +180,8 @@ enum LibrarySpec {
 
     /// One prop's schema; a default comes first, as zod writes it;
     /// a description (zod `.describe()`) last.
-    static func schema(_ p: OpenUIProp, inline: Bool = false) -> PropValue {
-        let body = schema(p.type, inline: inline)
+    static func schema(_ p: OpenUIProp, inline: Bool = false, children: PropValue? = nil) -> PropValue {
+        let body = schema(p.type, inline: inline, children: children)
         guard p.defaultValue != nil || p.description != nil, case .object(let o) = body.kind else { return body }
         var head: [(String, PropValue)] = []
         if let value = p.defaultValue { head.append(("default", value)) }
@@ -187,13 +191,15 @@ enum LibrarySpec {
     }
 
     /// `inline`: a named type is written out where it is used, not `$ref`ed (lang-core writes the
-    /// schemas of functions and actions with the components' registry only).
-    static func schema(_ type: OpenUIPropType, inline: Bool = false) -> PropValue {
+    /// schemas of functions and actions with the components' registry only). `children`: what a
+    /// child slot is (nil: `{}`).
+    static func schema(_ type: OpenUIPropType, inline: Bool = false, children: PropValue? = nil) -> PropValue {
         switch type {
         case .string: return .record([("type", .string("string"))])
         case .number: return .record([("type", .string("number"))])
         case .bool: return .record([("type", .string("boolean"))])
         case .any: return .record([])
+        case .anyComponent: return children ?? .record([])
         case .action: return ref("ActionExpression")
         case .choice(let values): return .record([("type", .string("string")), ("enum", .list(values.map { .string($0) }))])
         case .literal(let value):
@@ -202,19 +208,19 @@ enum LibrarySpec {
         case .component(let names):
             let refs = names.map(ref)
             return refs.count == 1 ? refs[0] : .record([("anyOf", .list(refs))])
-        case .array(let item): return .record([("type", .string("array")), ("items", schema(item, inline: inline))])
-        case .union(let types): return .record([("anyOf", .list(types.map { schema($0, inline: inline) }))])
+        case .array(let item): return .record([("type", .string("array")), ("items", schema(item, inline: inline, children: children))])
+        case .union(let types): return .record([("anyOf", .list(types.map { schema($0, inline: inline, children: children) }))])
         case .record(let value):
             return .record([("type", .string("object")), ("propertyNames", .record([("type", .string("string"))])),
-                            ("additionalProperties", schema(value, inline: inline))])
+                            ("additionalProperties", schema(value, inline: inline, children: children))])
         case .object(let fields):
             var pairs: [(String, PropValue)] = [("type", .string("object")),
-                                                ("properties", .record(fields.map { ($0.name, schema($0, inline: inline)) }))]
+                                                ("properties", .record(fields.map { ($0.name, schema($0, inline: inline, children: children)) }))]
             let required = fields.filter { $0.isRequired || $0.defaultValue != nil }.map { PropValue.string($0.name) }
             if !required.isEmpty { pairs.append(("required", .list(required))) }
             pairs.append(("additionalProperties", .bool(false)))
             return .record(pairs)
-        case .named(let name, let inner): return inline ? schema(inner, inline: true) : ref(name)
+        case .named(let name, let inner): return inline ? schema(inner, inline: true, children: children) : ref(name)
         }
     }
 
@@ -236,7 +242,7 @@ enum LibrarySpec {
         case .string: return "string"
         case .number: return "number"
         case .bool: return "boolean"
-        case .any: return "any"
+        case .any, .anyComponent: return "any"
         case .action: return "ActionExpression"
         case .choice(let values): return values.map { "\"\($0)\"" }.joined(separator: " | ")
         case .literal(let value): return value.stringValue.map { "\"\($0)\"" } ?? value.jsonString
@@ -286,7 +292,7 @@ enum LibrarySpec {
         var out: [(String, String)] = []
         func visit(_ t: OpenUIPropType) {
             switch t {
-            case .string, .number, .bool, .action, .any, .choice, .literal, .component: return
+            case .string, .number, .bool, .action, .any, .anyComponent, .choice, .literal, .component: return
             case .array(let item), .record(let item): visit(item)
             case .union(let types): types.forEach(visit)
             case .object(let fields): fields.forEach { visit($0.type) }
@@ -304,7 +310,7 @@ enum LibrarySpec {
         var out: [String] = []
         func visit(_ t: OpenUIPropType) {
             switch t {
-            case .string, .number, .bool, .action, .any, .choice, .literal: return
+            case .string, .number, .bool, .action, .any, .anyComponent, .choice, .literal: return
             case .component(let names): for n in names where !out.contains(n) { out.append(n) }
             case .array(let item), .record(let item): visit(item)
             case .union(let types): types.forEach(visit)

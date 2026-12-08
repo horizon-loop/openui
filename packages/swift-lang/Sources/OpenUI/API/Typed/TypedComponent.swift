@@ -265,6 +265,11 @@ extension OpenUILibrary {
     /// - `componentGroups`: headings and notes the prompt lists components under.
     /// - `tools`: the tools the model may call with `Query` and `Mutation` (`@OpenUITool`),
     ///   exported in the spec's `tools`; answer each with `.openUITool(T.self) { ... }`.
+    /// - `childrenAreComponents`: a child slot (`OpenUIChild`, `OpenUIChildren`, an `OpenUIEntry`)
+    ///   is `anyOf` the library's components in the spec, as react-lang writes a
+    ///   `z.lazy(() => z.union(refs))` slot, so the parser reports text or data written there as a
+    ///   `type-mismatch` and drops it. Off (the default), the slot is `{}` (react-lang `z.any()`) and
+    ///   text there draws as body text. Its signature prints `any` either way.
     ///
     /// A wrong definition is a programming mistake and stops the app with
     /// `OpenUILibrary: <reason>`: two components with one name, a group naming a component the
@@ -272,10 +277,12 @@ extension OpenUILibrary {
     /// component or an action. `try OpenUILibrary.validated(...)` throws the reason instead.
     public init(root: any OpenUIComponentType.Type, components: [any OpenUIComponentType.Type],
                 componentGroups: [OpenUIGroup] = [], functions: [any OpenUIFunctionType.Type] = [],
-                actions: [any OpenUIActionType.Type] = [], tools: [any OpenUIToolType.Type] = []) {
+                actions: [any OpenUIActionType.Type] = [], tools: [any OpenUIToolType.Type] = [],
+                childrenAreComponents: Bool = false) {
         self = Self.orStop { () throws(OpenUILibraryError) -> OpenUILibrary in
             try Self.validated(root: root, components: components, componentGroups: componentGroups,
-                               functions: functions, actions: actions, tools: tools)
+                               functions: functions, actions: actions, tools: tools,
+                               childrenAreComponents: childrenAreComponents)
         }
     }
 
@@ -283,12 +290,12 @@ extension OpenUILibrary {
     /// instead of stopping the app: for tests and libraries assembled at run time.
     public static func validated(root: any OpenUIComponentType.Type, components: [any OpenUIComponentType.Type],
                                  componentGroups: [OpenUIGroup] = [], functions: [any OpenUIFunctionType.Type] = [],
-                                 actions: [any OpenUIActionType.Type] = [],
-                                 tools: [any OpenUIToolType.Type] = []) throws(OpenUILibraryError) -> OpenUILibrary {
+                                 actions: [any OpenUIActionType.Type] = [], tools: [any OpenUIToolType.Type] = [],
+                                 childrenAreComponents: Bool = false) throws(OpenUILibraryError) -> OpenUILibrary {
         try OpenUILibrary(components: components.map { $0.openUIComponent }, root: root.openUIComponent.name,
                                  typedFunctions: functions.map { $0.openUIFunction }, actions: actions.map { $0.openUIAction },
                                  tools: tools.map { $0.openUITool },
-                                 componentGroups: componentGroups.map(\.group))
+                                 componentGroups: componentGroups.map(\.group), childrenAreComponents: childrenAreComponents)
     }
 
     /// react-lang `library.extend({components: {add}, ...})`: this library plus your components,

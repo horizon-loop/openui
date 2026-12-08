@@ -431,6 +431,12 @@ enum AppLibrary {
 - `try OpenUILibrary.validated(...)` and `try library.validatedExtend(...)` take the same
   parameters and throw `OpenUILibraryError` with the reason instead: for tests and for libraries
   assembled at run time.
+- `childrenAreComponents: true` writes every child slot (`OpenUIChild`, `OpenUIChildren`, an
+  `OpenUIEntry` field) as `anyOf` the library's components, as react-lang writes a
+  `z.lazy(() => z.union(refs))` slot; the signature still prints `any`. The parser then reports
+  text or data written in a child slot as a `type-mismatch` and drops it. Without it (the default)
+  a child slot is `{}`, react-lang's `z.any()`, and text there draws as body text. `extend` keeps
+  the setting.
 
 ## Spec export and backend
 

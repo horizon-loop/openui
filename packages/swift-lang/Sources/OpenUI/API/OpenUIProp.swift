@@ -35,6 +35,12 @@ public indirect enum OpenUIPropType: Sendable {
     case choice([String])
     /// A component of one of these types.
     case component([String])
+    /// A child slot (`OpenUIChild`, `OpenUIChildren`'s items, `OpenUIEntry`): a component of any
+    /// type, which draws the text a model writes there too. Read as `any`. The spec writes it as
+    /// `{}` (react-lang `z.any()`), or as `anyOf` every component of the library when the library
+    /// is built with `childrenAreComponents: true` (react-lang `z.lazy(() => z.union(refs))`); the
+    /// signature prints `any` either way, as lang-core prints a lazy union.
+    case anyComponent
     case array(OpenUIPropType)
     case object([OpenUIProp])
     case union([OpenUIPropType])
@@ -63,7 +69,7 @@ public indirect enum OpenUIPropType: Sendable {
     var holdsComponents: Bool {
         switch self {
         case .component: return true
-        case .string, .number, .bool, .action, .any, .choice, .record, .literal: return false
+        case .string, .number, .bool, .action, .any, .anyComponent, .choice, .record, .literal: return false
         case .array(let item): return item.holdsComponents
         case .union(let types): return types.contains { $0.holdsComponents }
         case .object(let fields): return fields.contains { $0.type.holdsComponents }
@@ -86,7 +92,7 @@ public indirect enum OpenUIPropType: Sendable {
     /// An array can be a value of this type (an array, `any`, or a union with one of them).
     var takesArray: Bool {
         switch self {
-        case .array, .any: return true
+        case .array, .any, .anyComponent: return true
         case .union(let types): return types.contains { $0.takesArray }
         case .named(_, let inner): return inner.takesArray
         default: return false
@@ -99,10 +105,10 @@ public indirect enum OpenUIPropType: Sendable {
         return self
     }
 
-    /// `any` (`OpenUIValue`), named or not.
+    /// `any` (`OpenUIValue`) or a child slot, named or not.
     var isAny: Bool {
         switch self {
-        case .any: return true
+        case .any, .anyComponent: return true
         case .named(_, let inner): return inner.isAny
         default: return false
         }

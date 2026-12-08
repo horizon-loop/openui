@@ -79,6 +79,8 @@ let library = OpenUILibrary(
 
 List order is prompt order. Register every component and named model the prompt may use. An invalid definition stops the app with `preconditionFailure("OpenUILibrary: <reason>")`; `try OpenUILibrary.validated(...)` throws `OpenUILibraryError` instead.
 
+`childrenAreComponents: true` writes each child slot (`OpenUIChild`, `OpenUIChildren`, an `OpenUIEntry` field) as `anyOf` the library's components, as react-lang writes a `z.lazy(() => z.union(refs))` slot, so the parser reports text in a child slot as a `type-mismatch`. The signature still prints `any`. By default a child slot is `{}` (react-lang `z.any()`).
+
 | Member                                                        | Purpose                                                                                            |
 | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------- |
 | `extend(components:componentGroups:functions:actions:tools:)` | Add to a library and keep its root (react-lang `add`)                                              |

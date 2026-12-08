@@ -22,13 +22,17 @@ public struct OpenUILibrary: Sendable {
         let tools: [OpenUIToolDefinition]
         /// Prop names per component, in the spec's positional order.
         let propNames: [String: [String]]
+        /// Child slots export `anyOf` the library's components (`OpenUIPropType.anyComponent`).
+        let childrenAreComponents: Bool
 
         init(parser: LangLibrary, components: [String: OpenUIComponentDefinition], names: [String],
              spec: OpenUIValue, root: String, registered: [OpenUIComponentDefinition], groups: [OpenUIComponentGroup],
-             typedFunctions: [OpenUIFunctionDefinition], actions: [OpenUIActionDefinition], tools: [OpenUIToolDefinition]) {
+             typedFunctions: [OpenUIFunctionDefinition], actions: [OpenUIActionDefinition], tools: [OpenUIToolDefinition],
+             childrenAreComponents: Bool) {
             self.parser = parser; self.components = components; self.names = names
             self.spec = spec; self.root = root; self.registered = registered; self.groups = groups
             self.typedFunctions = typedFunctions; self.actions = actions; self.tools = tools
+            self.childrenAreComponents = childrenAreComponents
             var order: [String: [String]] = [:]
             for name in names { order[name] = parser.params(ofComponent: name).map(\.name) }
             propNames = order
@@ -46,9 +50,10 @@ public struct OpenUILibrary: Sendable {
     /// `@OpenUIAction`, `@OpenUITool`).
     init(components: [OpenUIComponentDefinition], root: String, typedFunctions: [OpenUIFunctionDefinition],
          actions: [OpenUIActionDefinition], tools: [OpenUIToolDefinition],
-         componentGroups: [OpenUIComponentGroup]) throws(OpenUILibraryError) {
+         componentGroups: [OpenUIComponentGroup], childrenAreComponents: Bool = false) throws(OpenUILibraryError) {
         storage = try Self.build(components, root: root, groups: componentGroups,
-                                 typedFunctions: typedFunctions, actions: actions, tools: tools)
+                                 typedFunctions: typedFunctions, actions: actions, tools: tools,
+                                 childrenAreComponents: childrenAreComponents)
     }
 
     /// react-lang `library.extend({components: {add}, functions: {add}, actions: {add}})`: this
@@ -61,7 +66,8 @@ public struct OpenUILibrary: Sendable {
         return OpenUILibrary(storage: try Self.build(all, root: storage.root,
                                                      groups: storage.groups + groups,
                                                      typedFunctions: storage.typedFunctions + functions,
-                                                     actions: storage.actions + actions, tools: storage.tools + tools))
+                                                     actions: storage.actions + actions, tools: storage.tools + tools,
+                                                     childrenAreComponents: storage.childrenAreComponents))
     }
 
     init(storage: Storage) { self.storage = storage }
@@ -80,7 +86,7 @@ public struct OpenUILibrary: Sendable {
 
     private static func build(_ components: [OpenUIComponentDefinition], root: String, groups: [OpenUIComponentGroup],
                               typedFunctions: [OpenUIFunctionDefinition], actions: [OpenUIActionDefinition],
-                              tools: [OpenUIToolDefinition]) throws(OpenUILibraryError) -> Storage {
+                              tools: [OpenUIToolDefinition], childrenAreComponents: Bool = false) throws(OpenUILibraryError) -> Storage {
         // lang-core createLibrary: the root is one of the components (any component, a model too:
         // react-lang accepts a root whose renderer draws nothing).
         guard components.contains(where: { $0.name == root }) else {
@@ -148,7 +154,8 @@ public struct OpenUILibrary: Sendable {
                                     actions: actions.map { LibrarySpec.CallSpec(name: $0.name, description: $0.description,
                                                                                 params: $0.params, returns: nil) },
                                     tools: tools.map { LibrarySpec.CallSpec(name: $0.name, description: $0.description,
-                                                                            params: $0.params, returns: $0.returns) })
+                                                                            params: $0.params, returns: $0.returns) },
+                                    childrenAreComponents: childrenAreComponents)
         var implementations: [String: OpenUIFunctionImplementation] = [:]
         for f in typedFunctions { implementations[f.name] = f.implementation }
         let parser: LangLibrary
@@ -157,7 +164,8 @@ public struct OpenUILibrary: Sendable {
         }
         return Storage(parser: parser, components: byName, names: parser.componentNames, spec: spec, root: root,
                        registered: components, groups: groups,
-                       typedFunctions: typedFunctions, actions: actions, tools: tools)
+                       typedFunctions: typedFunctions, actions: actions, tools: tools,
+                       childrenAreComponents: childrenAreComponents)
     }
 }
 
@@ -193,7 +201,7 @@ extension OpenUIPropType {
     var isData: Bool {
         switch self {
         case .component, .action: return false
-        case .string, .number, .bool, .any, .choice, .literal: return true
+        case .string, .number, .bool, .any, .anyComponent, .choice, .literal: return true
         case .array(let item), .record(let item): return item.isData
         case .union(let types): return types.allSatisfy(\.isData)
         case .object(let fields): return fields.allSatisfy { $0.type.isData }
